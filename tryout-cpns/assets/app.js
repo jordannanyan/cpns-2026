@@ -21,7 +21,7 @@ const $ = (tag, attrs = {}, ...kids) => {
   return el;
 };
 // gambar soal figural (assets/soal/); nama file dari server hanya huruf/angka/_/-/.
-const figure = (q) => q.gambar && /^[\w.-]+\.png$/.test(q.gambar)
+const figure = (q) => q.gambar && /^[\w.-]+\.(png|svg)$/.test(q.gambar)
   ? $("figure", { class: "qimg" }, $("img", { src: "assets/soal/" + q.gambar, alt: "Gambar soal nomor " + q.no, loading: "lazy" }))
   : "";   // string kosong, bukan null: replaceChildren() mengubah null menjadi teks "null"
 async function api(aksi, params = {}, body) {
