@@ -1,0 +1,9 @@
+# Arsip sumber terlalu besar untuk GitHub (batas 100 MB per file).
+# Isinya sudah diolah menjadi tryout-cpns/data/bank.json dan folder "Materi Cetak".
+*.zip
+
+# File sementara
+*.tmp
+~$*
+Thumbs.db
+desktop.ini
