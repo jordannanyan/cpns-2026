@@ -33,6 +33,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .pill.TWK { background: var(--accent-soft); color: var(--accent) }
 .pill.TIU { background: var(--warn-soft); color: var(--warn) }
 .pill.TKP { background: var(--good-soft); color: var(--good) }
+.pill.SKB { background: var(--bad-soft); color: var(--bad) }
 .pill.lulus { background: var(--good-soft); color: var(--good) }
 .pill.gagal { background: var(--bad-soft); color: var(--bad) }
 .note { font-size: 13px; color: var(--muted) }

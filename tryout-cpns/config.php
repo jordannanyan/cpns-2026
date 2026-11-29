@@ -15,6 +15,16 @@ const SKD = [
 ];
 const DURASI_DETIK = 100 * 60;
 
+// Tryout SKB (CAT) formasi Penata Kelola Sistem dan Teknologi Informasi – Mahkamah Agung.
+// Durasi 90 menit mengikuti jadwal SKB CAT MA 2024 (Pengumuman 50/SEK/PENG.KP1.1.6/XII/2024).
+// Jumlah soal resmi tidak diumumkan; 100 soal adalah asumsi latihan, ubah di sini bila perlu.
+const SKB = [
+    'jumlah' => 100,
+    'durasi' => 90 * 60,
+    'nama'   => 'SKB Penata Kelola Sistem dan Teknologi Informasi',
+    'instansi' => 'Mahkamah Agung RI',
+];
+
 function db(bool $withDb = true): PDO {
     static $pdo = null;
     if ($withDb && $pdo) return $pdo;

@@ -40,7 +40,7 @@ function createSchema(PDO $pdo): void {
     $pdo->exec(<<<SQL
 CREATE TABLE soal (
   id INT UNSIGNED PRIMARY KEY,
-  kategori ENUM('TWK','TIU','TKP') NOT NULL,
+  kategori ENUM('TWK','TIU','TKP','SKB') NOT NULL,
   teks MEDIUMTEXT NOT NULL,
   opsi_a TEXT NOT NULL, opsi_b TEXT NOT NULL, opsi_c TEXT NOT NULL, opsi_d TEXT NOT NULL, opsi_e TEXT NOT NULL,
   kunci TINYINT NULL COMMENT '0..4 untuk TWK/TIU',
@@ -75,13 +75,14 @@ CREATE TABLE paket_soal (
 
 CREATE TABLE sesi (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  jenis ENUM('paket','acak') NOT NULL,
+  jenis ENUM('paket','acak','skb') NOT NULL,
   paket_id INT UNSIGNED NULL,
   mulai DATETIME NOT NULL,
   batas DATETIME NOT NULL,
   selesai DATETIME NULL,
   waktu_habis TINYINT(1) NOT NULL DEFAULT 0,
-  skor_twk SMALLINT NULL, skor_tiu SMALLINT NULL, skor_tkp SMALLINT NULL, total SMALLINT NULL,
+  skor_twk SMALLINT NULL, skor_tiu SMALLINT NULL, skor_tkp SMALLINT NULL, skor_skb SMALLINT NULL COMMENT 'jumlah benar (SKB)',
+  total SMALLINT NULL COMMENT 'SKD: total 0..550; SKB: nilai 0..100',
   lulus TINYINT(1) NULL,
   FOREIGN KEY (paket_id) REFERENCES paket(id)
 ) ENGINE=InnoDB;
@@ -107,6 +108,10 @@ function migrate(PDO $pdo): void {
     $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS alasan_nonaktif VARCHAR(200) NULL AFTER aktif");
     $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS gambar VARCHAR(80) NULL COMMENT 'nama file di assets/soal/'");
     $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS figural TINYINT(1) NOT NULL DEFAULT 0");
+    // tryout SKB: kategori soal, jenis sesi, dan kolom jumlah benar SKB
+    $pdo->exec("ALTER TABLE soal MODIFY kategori ENUM('TWK','TIU','TKP','SKB') NOT NULL");
+    $pdo->exec("ALTER TABLE sesi MODIFY jenis ENUM('paket','acak','skb') NOT NULL");
+    $pdo->exec("ALTER TABLE sesi ADD COLUMN IF NOT EXISTS skor_skb SMALLINT NULL COMMENT 'jumlah benar (SKB)' AFTER skor_tkp");
 }
 
 /** Masukkan/perbarui soal. ID tidak pernah berubah, jadi riwayat sesi tetap merujuk soal yang sama. */

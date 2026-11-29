@@ -4,6 +4,8 @@ const app = document.getElementById("app");
 const CATS = ["TWK", "TIU", "TKP"];
 const LETTERS = "ABCDE";
 let SKD = null;          // aturan dari server
+let SKB = null;          // aturan tryout SKB dari server
+const jenisNama = (s) => s.jenis === "paket" ? "Paket " + s.paket_id : s.jenis === "skb" ? "Tryout SKB" : "Acak ulang";
 let tick = null;         // interval timer ujian
 let keyHandler = null;
 
@@ -45,7 +47,7 @@ function showError(e) {
 function header(extra) {
   return $("div", { class: "top" },
     $("div", { class: "brand" }, $("div", { class: "seal" }, "SKD"),
-      $("div", {}, $("h1", {}, "Tryout SKD CPNS 2026"), $("p", {}, "Simulasi CAT BKN · MySQL lokal"))), extra || null);
+      $("div", {}, $("h1", {}, "Tryout SKD & SKB CPNS 2026"), $("p", {}, "Simulasi CAT BKN · MySQL lokal"))), extra || null);
 }
 function modal(title, text, actions) {
   const m = $("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title },
@@ -60,12 +62,12 @@ function modal(title, text, actions) {
 async function renderHome() {
   stop();
   const d = await api("beranda");
-  SKD = d.skd;
+  SKD = d.skd; SKB = d.skb;
   app.replaceChildren(header());
 
   if (d.aktif) {
     app.append($("div", { class: "status", style: "margin-top:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center" },
-      $("span", {}, "Ada ujian yang sedang berjalan (" + (d.aktif.jenis === "paket" ? "Paket " + d.aktif.paket_id : "Tryout acak") + "), sisa waktu " + fmtTime(d.aktif.sisa) + ". Waktunya tetap berjalan."),
+      $("span", {}, "Ada ujian yang sedang berjalan (" + jenisNama(d.aktif) + "), sisa waktu " + fmtTime(d.aktif.sisa) + ". Waktunya tetap berjalan."),
       $("button", { class: "btn primary small", onclick: () => go("#ujian-" + d.aktif.id) }, "Lanjutkan ujian")));
   }
 
@@ -101,21 +103,39 @@ async function renderHome() {
       $("div", { class: "need" }, ...need(d.pool_semua)),
       $("div", {}, $("button", { class: "btn", onclick: () => go("#petunjuk-acak-semua") }, "Mulai acak dari semua soal")))));
 
+  // Tryout SKB
+  const skbList = d.riwayat.filter(s => s.jenis === "skb");
+  const skbBank = d.pool_semua.SKB || 0;
+  app.append($("div", { class: "section-h" }, $("h2", {}, "Tryout SKB"),
+    $("span", { class: "note" }, SKB.jumlah + " soal · " + Math.round(SKB.durasi / 60) + " menit · " + SKB.instansi)));
+  app.append($("div", { class: "random" },
+    $("div", { class: "panel" },
+      $("h3", {}, SKB.nama),
+      $("p", { class: "note", style: "margin:0" }, "Soal diambil acak dari " + skbBank.toLocaleString("id-ID") + " soal SKB, mengikuti Materi Pokok SKB CAT Mahkamah Agung 2024 (9 materi kemampuan umum, 19 materi kemampuan khusus). Soal yang belum pernah keluar didahulukan."),
+      skbList.length ? $("div", { class: "need" }, $("span", { class: "ok" }, "Terakhir " + skbList[0].total + "/100"),
+        $("span", { class: "ok" }, "Terbaik " + Math.max(...skbList.map(s => s.total)) + "/100"), $("span", {}, skbList.length + "× dikerjakan")) : null,
+      $("div", {}, $("button", { class: "btn primary", disabled: skbBank < SKB.jumlah, onclick: () => go("#petunjuk-skb") }, "Mulai tryout SKB")),
+      skbBank < SKB.jumlah ? $("p", { class: "note", style: "margin:0" }, "Bank soal SKB belum dimuat. Jalankan install.php.") : null)));
+
   // Riwayat
   app.append($("div", { class: "section-h" }, $("h2", {}, "Riwayat"),
     $("span", { class: "note" }, "Ambang batas: TWK " + SKD.TWK.ambang + " · TIU " + SKD.TIU.ambang + " · TKP " + SKD.TKP.ambang + " (ketentuan SKD 2024, cek lagi pengumuman 2026) · target Anda 420+")));
   if (!d.riwayat.length) {
     app.append($("div", { class: "tablebox" }, $("div", { class: "empty" }, "Belum ada tryout yang selesai. Mulai dari Paket 1 untuk mengukur nilai Anda sekarang.")));
   } else {
-    if (d.riwayat.length >= 2) app.append(trend(d.riwayat.slice(0, 30).reverse()));
+    const skdList = d.riwayat.filter(s => s.jenis !== "skb");
+    if (skdList.length >= 2) app.append(trend(skdList.slice(0, 30).reverse()));
     app.append($("div", { class: "tablebox" }, $("table", { class: "hist" },
       $("thead", {}, $("tr", {}, ...["Selesai", "Tryout", "TWK", "TIU", "TKP", "Total", "Status", "Durasi", ""].map((t, i) => $("th", { class: i >= 2 && i <= 5 || i === 7 ? "r" : null }, t)))),
       $("tbody", {}, ...d.riwayat.map(s => $("tr", {},
         $("td", {}, fmtDate(s.selesai)),
-        $("td", {}, s.jenis === "paket" ? "Paket " + s.paket_id : "Acak ulang"),
-        ...CATS.map(k => $("td", { class: "r num", style: s.skor[k] < SKD[k].ambang ? "color:var(--bad)" : null }, s.skor[k])),
-        $("td", { class: "r num", style: "font-weight:700" }, s.total),
-        $("td", {}, $("span", { class: "pill " + (s.lulus ? "lulus" : "gagal") }, s.lulus ? "Lolos ambang" : "Belum lolos")),
+        $("td", {}, jenisNama(s)),
+        ...(s.jenis === "skb"
+          ? [$("td", { class: "r note", colspan: 3 }, s.skor.SKB + " benar")]
+          : CATS.map(k => $("td", { class: "r num", style: s.skor[k] < SKD[k].ambang ? "color:var(--bad)" : null }, s.skor[k]))),
+        $("td", { class: "r num", style: "font-weight:700" }, s.jenis === "skb" ? s.total + "/100" : s.total),
+        $("td", {}, s.jenis === "skb" ? $("span", { class: "pill SKB" }, "SKB")
+          : $("span", { class: "pill " + (s.lulus ? "lulus" : "gagal") }, s.lulus ? "Lolos ambang" : "Belum lolos")),
         $("td", { class: "r num" }, fmtTime(s.durasi) + (s.waktu_habis ? " ⏱" : "")),
         $("td", {}, $("button", { class: "btn ghost small", onclick: () => go("#hasil-" + s.id) }, "Pembahasan"))))))));
   }
@@ -147,7 +167,8 @@ function trend(list) {
 /* ---------- petunjuk ---------- */
 async function renderRules(kind, arg) {
   stop();
-  if (!SKD) SKD = (await api("beranda")).skd;
+  if (!SKD || !SKB) { const b = await api("beranda"); SKD = b.skd; SKB = b.skb; }
+  if (kind === "skb") return renderRulesSkb();
   const title = kind === "paket" ? "Paket " + arg : arg === "pernah" ? "Tryout acak ulang (soal yang pernah dikerjakan)" : "Tryout acak dari seluruh bank soal";
   const agree = $("input", { type: "checkbox", id: "setuju" });
   const startBtn = $("button", { class: "btn primary", disabled: true, onclick: async () => {
@@ -178,6 +199,28 @@ async function renderRules(kind, arg) {
     $("div", { class: "row", style: "justify-content:space-between" },
       $("button", { class: "btn", onclick: () => go("#beranda") }, "Batal"), startBtn)));
 }
+function renderRulesSkb() {
+  const menit = Math.round(SKB.durasi / 60);
+  const agree = $("input", { type: "checkbox", id: "setuju" });
+  const startBtn = $("button", { class: "btn primary", disabled: true, onclick: async () => {
+      startBtn.disabled = true; startBtn.textContent = "Menyiapkan soal…";
+      try { const r = await api("mulai", {}, { jenis: "skb" }); go("#ujian-" + r.sesi_id); }
+      catch (e) { startBtn.disabled = false; startBtn.textContent = "Mulai ujian"; modal("Tidak bisa memulai", e.message, [["OK", "primary"]]); }
+    } }, "Mulai ujian");
+  agree.addEventListener("change", () => { startBtn.disabled = !agree.checked; });
+  app.replaceChildren(header(), $("div", { class: "rules panel" },
+    $("div", { class: "eyebrow" }, "Petunjuk pengerjaan SKB CAT · " + SKB.instansi),
+    $("h1", {}, SKB.nama),
+    $("ol", {},
+      $("li", {}, "Ujian berisi " + SKB.jumlah + " soal pilihan ganda dengan waktu " + menit + " menit (durasi SKB CAT Mahkamah Agung 2024). Jumlah soal resmi tidak diumumkan; " + SKB.jumlah + " soal adalah asumsi latihan."),
+      $("li", {}, "Materi mengikuti Materi Pokok SKB CAT MA 2024: kebijakan dan standar TI, manajemen risiko, kepatuhan dan regulasi, keamanan siber, manajemen proyek, manajemen layanan, vendor, manajemen perubahan, cloud, serta 19 materi kemampuan khusus."),
+      $("li", {}, "Nilai latihan = persentase jawaban benar (0–100). Tidak ada pengurangan nilai untuk jawaban salah, jadi isi semua soal."),
+      $("li", {}, "Timer berjalan di server dan tidak berhenti walaupun halaman ditutup. Jawaban tersimpan otomatis setiap kali dipilih."),
+      $("li", {}, "Pembahasan dan sumber setiap soal ditampilkan setelah ujian selesai.")),
+    $("label", { class: "agree", for: "setuju" }, agree, $("span", {}, "Saya sudah membaca petunjuk dan siap mengerjakan selama " + menit + " menit.")),
+    $("div", { class: "row", style: "justify-content:space-between" },
+      $("button", { class: "btn", onclick: () => go("#beranda") }, "Batal"), startBtn)));
+}
 
 /* ---------- ujian ---------- */
 async function renderExam(id) {
@@ -191,12 +234,12 @@ async function renderExam(id) {
 
   const timer = $("span", { class: "timer", role: "timer", "aria-label": "Sisa waktu" });
   const sync = $("span", { class: "sync" }, "Jawaban tersimpan otomatis");
-  const title = d.jenis === "paket" ? "Paket " + d.paket_id : "Tryout acak ulang";
+  const title = d.jenis === "paket" ? "Paket " + d.paket_id : d.jenis === "skb" ? "Tryout SKB" : "Tryout acak ulang";
   const card = $("section", { class: "qcard", "aria-live": "polite" });
   const side = $("aside", { class: "side", "aria-label": "Nomor soal" });
   app.replaceChildren(
     $("div", { class: "exambar" }, $("div", { class: "wrap" },
-      $("div", {}, $("div", { class: "eyebrow" }, "Seleksi Kompetensi Dasar"), $("div", { style: "font-weight:800" }, title)),
+      $("div", {}, $("div", { class: "eyebrow" }, d.jenis === "skb" ? "Seleksi Kompetensi Bidang" : "Seleksi Kompetensi Dasar"), $("div", { style: "font-weight:800" }, title)),
       $("div", { class: "row" }, $("div", { style: "display:grid;justify-items:end" }, timer, sync),
         $("button", { class: "btn primary", onclick: () => confirmFinish() }, "Selesai ujian")))),
     $("div", { class: "exam" }, card, side));
@@ -238,7 +281,7 @@ async function renderExam(id) {
   };
   const drawSide = () => {
     side.replaceChildren();
-    for (const k of CATS) {
+    for (const k of [...CATS, "SKB"]) {
       const idx = soal.map((q, i) => i).filter(i => soal[i].kategori === k);
       if (!idx.length) continue;
       side.append($("h3", {}, k + " · nomor " + soal[idx[0]].no + "–" + soal[idx[idx.length - 1]].no));
@@ -294,13 +337,23 @@ document.addEventListener("keydown", (e) => { if (keyHandler) keyHandler(e); });
 async function renderResult(id, habis) {
   stop();
   const d = await api("hasil", { id });
-  SKD = d.skd;
+  SKD = d.skd; SKB = d.skb;
   const s = d.sesi;
-  const name = s.jenis === "paket" ? s.nama_paket : "Tryout acak ulang";
+  const name = s.jenis === "paket" ? s.nama_paket : s.jenis === "skb" ? "Tryout SKB" : "Tryout acak ulang";
   app.replaceChildren(header($("div", { class: "row" },
     $("button", { class: "btn", onclick: () => go("#beranda") }, "Beranda"),
-    s.jenis === "paket" && s.paket_id < d.jumlah_paket ?$("button", { class: "btn primary", onclick: () => go("#petunjuk-paket-" + (s.paket_id + 1)) }, "Kerjakan Paket " + (s.paket_id + 1)) : null)));
+    s.jenis === "paket" && s.paket_id < d.jumlah_paket ?$("button", { class: "btn primary", onclick: () => go("#petunjuk-paket-" + (s.paket_id + 1)) }, "Kerjakan Paket " + (s.paket_id + 1)) : null,
+    s.jenis === "skb" ? $("button", { class: "btn primary", onclick: () => go("#petunjuk-skb") }, "Tryout SKB lagi") : null)));
   if (habis || s.waktu_habis) app.append($("p", { class: "status" }, "Waktu habis. Jawaban yang sudah terisi dikumpulkan otomatis."));
+  if (s.jenis === "skb") {
+    const n = d.soal.length;
+    app.append($("div", { style: "margin-top:10px" },
+      $("div", { class: "eyebrow" }, "Hasil " + name + " · " + fmtDate(s.selesai) + " · " + fmtTime(s.durasi)),
+      $("h2", { style: "font-size:24px;font-weight:800;margin-top:4px" }, SKB.nama)));
+    app.append($("div", { class: "scoreboard" },
+      $("div", { class: "score total" }, $("span", { class: "eyebrow" }, "Nilai latihan"), $("span", { class: "big num" }, s.total),
+        $("span", { class: "pg" }, "dari 100 · " + d.benar.SKB + "/" + n + " benar" + (d.kosong.SKB ? " · " + d.kosong.SKB + " kosong" : "")))));
+  } else {
   app.append($("div", { style: "margin-top:10px" },
     $("div", { class: "eyebrow" }, "Hasil " + name + " · " + fmtDate(s.selesai) + " · " + fmtTime(s.durasi)),
     $("h2", { style: "font-size:24px;font-weight:800;margin-top:4px" }, s.lulus ? "Memenuhi nilai ambang batas" : "Tidak memenuhi nilai ambang batas")));
@@ -316,6 +369,7 @@ async function renderResult(id, habis) {
     }),
     $("div", { class: "score total" }, $("span", { class: "eyebrow" }, "Total"), $("span", { class: "big num" }, s.total),
       $("span", { class: "pg" }, "dari 550 · target Anda 420+"))));
+  }
 
   // pembahasan
   const rows = d.soal.map(q => ({ ...q, st: q.jawab == null ? "kosong" : q.kategori === "TKP" ? (q.poin >= 4 ? "ok" : "salah") : (q.poin === 5 ? "ok" : "salah") }));
@@ -324,7 +378,7 @@ async function renderResult(id, habis) {
   const filters = $("div", { class: "filters" });
   const list = $("div", { class: "rv-list" });
   const draw = () => {
-    filters.replaceChildren(...[["semua", "Semua"], ["salah", "Salah / TKP skor < 4"], ["kosong", "Kosong"], ["ragu", "Ragu-ragu"]].map(([k, l]) =>
+    filters.replaceChildren(...[["semua", "Semua"], ["salah", s.jenis === "skb" ? "Salah" : "Salah / TKP skor < 4"], ["kosong", "Kosong"], ["ragu", "Ragu-ragu"]].map(([k, l]) =>
       $("button", { class: "btn small" + (filter === k ? " on" : ""), onclick: () => { filter = k; draw(); } }, l + " (" + counts[k] + ")")));
     const show = rows.filter(r => filter === "semua" || (filter === "ragu" ? r.ragu : r.st === filter));
     list.replaceChildren(...(show.length ? show.map(reviewCard) : [$("div", { class: "tablebox" }, $("div", { class: "empty" }, "Tidak ada soal di kelompok ini."))]));
@@ -367,6 +421,7 @@ async function route() {
   try {
     if ((m = h.match(/^petunjuk-paket-(\d+)$/))) await renderRules("paket", m[1]);
     else if ((m = h.match(/^petunjuk-acak-(pernah|semua)$/))) await renderRules("acak", m[1]);
+    else if (h === "petunjuk-skb") await renderRules("skb");
     else if ((m = h.match(/^ujian-(\d+)$/))) await renderExam(+m[1]);
     else if ((m = h.match(/^hasil-(\d+)(-habis)?$/))) await renderResult(+m[1], !!m[2]);
     else await renderHome();

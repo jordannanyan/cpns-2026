@@ -35,12 +35,21 @@ function tutupSesi(int $id, bool $waktuHabis = false): array {
     if (!$sesi) fail('Sesi tidak ditemukan.', 404);
     if ($sesi['selesai']) return $sesi;
     $rows = $pdo->query("SELECT ss.jawaban, s.kategori, s.kunci, s.skor_tkp FROM sesi_soal ss JOIN soal s ON s.id = ss.soal_id WHERE ss.sesi_id = $id")->fetchAll();
+    $selesai = $waktuHabis ? $sesi['batas'] : nowSql();
+    if ($sesi['jenis'] === 'skb') {
+        // SKB: nilai = persentase jawaban benar (0..100); tidak ada ambang batas resmi yang diumumkan
+        $benar = 0;
+        foreach ($rows as $r) if (poin($r, $r['jawaban'] === null ? null : (int)$r['jawaban']) === 5) $benar++;
+        $nilai = $rows ? (int)round($benar * 100 / count($rows)) : 0;
+        $st = $pdo->prepare('UPDATE sesi SET selesai=?, waktu_habis=?, skor_skb=?, total=?, lulus=NULL WHERE id=? AND selesai IS NULL');
+        $st->execute([$selesai, $waktuHabis ? 1 : 0, $benar, $nilai, $id]);
+        return $pdo->query("SELECT * FROM sesi WHERE id = $id")->fetch();
+    }
     $skor = ['TWK' => 0, 'TIU' => 0, 'TKP' => 0];
     foreach ($rows as $r) $skor[$r['kategori']] += poin($r, $r['jawaban'] === null ? null : (int)$r['jawaban']);
     $lulus = 1;
     foreach (SKD as $k => $cfg) if ($skor[$k] < $cfg['ambang']) $lulus = 0;
-    $selesai = $waktuHabis ? $sesi['batas'] : nowSql();
-    $st = $pdo->prepare('UPDATE sesi SET selesai=?, waktu_habis=?, skor_twk=?, skor_tiu=?, skor_tkp=?, total=?, lulus=? WHERE id=? AND selesai IS NULL');
+    $st =$pdo->prepare('UPDATE sesi SET selesai=?, waktu_habis=?, skor_twk=?, skor_tiu=?, skor_tkp=?, total=?, lulus=? WHERE id=? AND selesai IS NULL');
     $st->execute([$selesai, $waktuHabis ? 1 : 0, $skor['TWK'], $skor['TIU'], $skor['TKP'], array_sum($skor), $lulus, $id]);
     return $pdo->query("SELECT * FROM sesi WHERE id = $id")->fetch();
 }
@@ -61,7 +70,8 @@ function ringkasSesi(array $s): array {
         'id' => (int)$s['id'], 'jenis' => $s['jenis'], 'paket_id' => $s['paket_id'] ? (int)$s['paket_id'] : null,
         'mulai' => $s['mulai'], 'selesai' => $s['selesai'], 'waktu_habis' => (bool)$s['waktu_habis'],
         'durasi' => $s['selesai'] ? strtotime($s['selesai']) - strtotime($s['mulai']) : null,
-        'skor' => ['TWK' => $s['skor_twk'] === null ? null : (int)$s['skor_twk'], 'TIU' => $s['skor_tiu'] === null ? null : (int)$s['skor_tiu'], 'TKP' => $s['skor_tkp'] === null ? null : (int)$s['skor_tkp']],
+        'skor' => ['TWK' => $s['skor_twk'] === null ? null : (int)$s['skor_twk'], 'TIU' => $s['skor_tiu'] === null ? null : (int)$s['skor_tiu'], 'TKP' => $s['skor_tkp'] === null ? null : (int)$s['skor_tkp'],
+                   'SKB' => $s['skor_skb'] === null ? null : (int)$s['skor_skb']],
         'total' => $s['total'] === null ? null : (int)$s['total'], 'lulus' => $s['lulus'] === null ? null : (bool)$s['lulus'],
     ];
 }
@@ -70,10 +80,12 @@ function ringkasSesi(array $s): array {
 function poolPernah(): array {
     $rows = db()->query("SELECT DISTINCT s.id, s.kategori FROM sesi_soal ss JOIN sesi x ON x.id = ss.sesi_id JOIN soal s ON s.id = ss.soal_id
                          WHERE x.selesai IS NOT NULL AND s.ditandai_salah = 0 AND s.aktif = 1")->fetchAll();
-    $pool = ['TWK' => [], 'TIU' => [], 'TKP' => []];
+    $pool = ['TWK' => [], 'TIU' => [], 'TKP' => [], 'SKB' => []];
     foreach ($rows as $r) $pool[$r['kategori']][] = (int)$r['id'];
     return $pool;
 }
+
+function durasiSesi(string $jenis): int { return $jenis === 'skb' ? SKB['durasi'] : DURASI_DETIK; }
 
 function buatSesi(string $jenis, ?int $paketId, array $soalIds): int {
     $pdo = db();
@@ -87,7 +99,7 @@ function buatSesi(string $jenis, ?int $paketId, array $soalIds): int {
     $pdo->beginTransaction();
     $now = time();
     $st = $pdo->prepare('INSERT INTO sesi (jenis, paket_id, mulai, batas) VALUES (?,?,?,?)');
-    $st->execute([$jenis, $paketId, date('Y-m-d H:i:s', $now), date('Y-m-d H:i:s', $now + DURASI_DETIK)]);
+    $st->execute([$jenis, $paketId, date('Y-m-d H:i:s', $now), date('Y-m-d H:i:s', $now + durasiSesi($jenis))]);
     $sid = (int)$pdo->lastInsertId();
     $ins = $pdo->prepare('INSERT INTO sesi_soal (sesi_id, urutan, soal_id, urutan_opsi) VALUES (?,?,?,?)');
     foreach (array_values($soalIds) as $i => $qid) {
@@ -125,7 +137,7 @@ case 'beranda': {
     $riwayat = array_map('ringkasSesi', $pdo->query('SELECT * FROM sesi WHERE selesai IS NOT NULL ORDER BY id DESC LIMIT 100')->fetchAll());
     $aktif = $pdo->query('SELECT * FROM sesi WHERE selesai IS NULL ORDER BY id DESC LIMIT 1')->fetch();
     out([
-        'skd' => SKD, 'durasi' => DURASI_DETIK, 'paket' => $paket,
+        'skd' => SKD, 'skb' => SKB, 'durasi' => DURASI_DETIK, 'paket' => $paket,
         'pool_pernah' => array_map('count', $pool), 'pool_semua' => array_map('intval', $semua),
         'riwayat' => $riwayat,
         'aktif' => $aktif ? ['id' => (int)$aktif['id'], 'jenis' => $aktif['jenis'], 'paket_id' => $aktif['paket_id'] ? (int)$aktif['paket_id'] : null, 'sisa' => sisaDetik($aktif)] : null,
@@ -157,6 +169,16 @@ case 'mulai': {
         }
         out(['sesi_id' => buatSesi('acak', null, $ids)]);
     }
+    if (($b['jenis'] ?? '') === 'skb') {
+        // soal yang belum pernah keluar di tryout SKB yang selesai diutamakan, sisanya acak
+        $n = (int)SKB['jumlah'];
+        $ids = array_map('intval', $pdo->query("SELECT s.id FROM soal s WHERE s.kategori = 'SKB' AND s.aktif = 1 AND s.ditandai_salah = 0
+            ORDER BY s.id IN (SELECT ss.soal_id FROM sesi_soal ss JOIN sesi x ON x.id = ss.sesi_id WHERE x.jenis = 'skb' AND x.selesai IS NOT NULL), RAND()
+            LIMIT $n")->fetchAll(PDO::FETCH_COLUMN));
+        if (count($ids) < $n) fail('Bank soal SKB baru berisi ' . count($ids) . " soal aktif, butuh $n. Jalankan install.php untuk memuat bank soal SKB.");
+        shuffle($ids);
+        out(['sesi_id' => buatSesi('skb', null, $ids)]);
+    }
     fail('Jenis tryout tidak dikenal.');
 }
 
@@ -181,7 +203,7 @@ case 'sesi': {
         ];
     }
     out(['selesai' => false, 'id' => $id, 'jenis' => $sesi['jenis'], 'paket_id' => $sesi['paket_id'] ? (int)$sesi['paket_id'] : null,
-         'sisa' => sisaDetik($sesi), 'durasi' => DURASI_DETIK, 'soal' => $soal]);
+         'sisa' => sisaDetik($sesi), 'durasi' => durasiSesi($sesi['jenis']), 'soal' => $soal]);
 }
 
 case 'jawab': {
@@ -227,7 +249,7 @@ case 'hasil': {
     if (!$sesi['selesai']) fail('Ujian belum selesai.', 409);
     $rows = $pdo->query("SELECT ss.urutan, ss.urutan_opsi, ss.jawaban, ss.ragu, s.* FROM sesi_soal ss JOIN soal s ON s.id = ss.soal_id
                          WHERE ss.sesi_id = $id ORDER BY ss.urutan")->fetchAll();
-    $soal = []; $benar = ['TWK' => 0, 'TIU' => 0, 'TKP' => 0]; $kosong = ['TWK' => 0, 'TIU' => 0, 'TKP' => 0];
+    $soal = []; $benar = ['TWK' => 0, 'TIU' => 0, 'TKP' => 0, 'SKB' => 0]; $kosong = ['TWK' => 0, 'TIU' => 0, 'TKP' => 0, 'SKB' => 0];
     foreach ($rows as $r) {
         $o = opsi($r);
         $ord = array_map('intval', str_split($r['urutan_opsi']));
@@ -247,7 +269,7 @@ case 'hasil': {
     }
     $nama = $sesi['paket_id'] ? $pdo->query('SELECT nama FROM paket WHERE id = ' . (int)$sesi['paket_id'])->fetchColumn() : null;
     $jumlahPaket = (int)$pdo->query('SELECT COUNT(*) FROM paket')->fetchColumn();
-    out(['sesi' => ringkasSesi($sesi) + ['nama_paket' => $nama], 'jumlah_paket' => $jumlahPaket, 'benar' => $benar, 'kosong' => $kosong, 'soal' => $soal, 'skd' => SKD]);
+    out(['sesi' => ringkasSesi($sesi) + ['nama_paket' => $nama], 'jumlah_paket' => $jumlahPaket, 'benar' => $benar, 'kosong' => $kosong, 'soal' => $soal, 'skd' => SKD, 'skb' => SKB]);
 }
 
 case 'tandai': {
