@@ -143,3 +143,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .scoreboard { grid-template-columns: 1fr 1fr }
 }
 @media (prefers-reduced-motion: no-preference) { .opt, .cell, .btn { transition: background-color .12s, border-color .12s } }
+
+/* gambar soal figural — gambar sumber berlatar putih, tetap putih di mode gelap agar figur terbaca */
+.qimg { margin: 4px 0 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow-x: auto }
+.qimg img { display: block; max-width: 100%; height: auto; margin: 0 auto }
+.rv .qimg { margin: 6px 0 10px }

@@ -20,6 +20,10 @@ const $ = (tag, attrs = {}, ...kids) => {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 };
+// gambar soal figural (assets/soal/); nama file dari server hanya huruf/angka/_/-/.
+const figure = (q) => q.gambar && /^[\w.-]+\.png$/.test(q.gambar)
+  ? $("figure", { class: "qimg" }, $("img", { src: "assets/soal/" + q.gambar, alt: "Gambar soal nomor " + q.no, loading: "lazy" }))
+  : "";   // string kosong, bukan null: replaceChildren() mengubah null menjadi teks "null"
 async function api(aksi, params = {}, body) {
   const qs = new URLSearchParams({ aksi, ...params });
   const res = await fetch("api.php?" + qs, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
@@ -115,7 +119,7 @@ async function renderHome() {
         $("td", { class: "r num" }, fmtTime(s.durasi) + (s.waktu_habis ? " ⏱" : "")),
         $("td", {}, $("button", { class: "btn ghost small", onclick: () => go("#hasil-" + s.id) }, "Pembahasan"))))))));
   }
-  if (d.ditandai) app.append($("p", { class: "note", style: "margin-top:14px" }, d.ditandai + " soal Anda tandai kunci salah; soal itu tidak dipakai di tryout acak."));
+  if (d.ditandai) app.append($("p", { class: "note", style: "margin-top:14px" }, d.ditandai + " soal Anda laporkan bermasalah; soal itu tidak dipakai di tryout acak."));
 }
 
 function trend(list) {
@@ -222,6 +226,7 @@ async function renderExam(id) {
       $("div", { class: "qhead" }, $("span", { class: "qno" }, "Soal nomor " + q.no), $("span", { class: "pill " + q.kategori }, q.kategori),
         q.ragu ? $("span", { class: "pill", style: "background:var(--warn-soft);color:var(--warn)" }, "Ragu-ragu") : null),
       $("div", { class: "stem", text: q.teks }),
+      figure(q),
       $("div", { class: "opts", role: "radiogroup", "aria-label": "Pilihan jawaban" }, ...q.opsi.map((o, pos) =>
         $("button", { class: "opt" + (q.jawab === pos ? " sel" : ""), role: "radio", "aria-checked": q.jawab === pos ? "true" : "false", onclick: () => choose(pos) },
           $("span", { class: "L" }, LETTERS[pos]), $("span", { text: o })))),
@@ -331,10 +336,10 @@ function reviewCard(q) {
   const verdict = q.jawab == null ? $("span", { class: "verdict skip" }, "Tidak dijawab")
     : q.kategori === "TKP" ? $("span", { class: "verdict " + (q.poin >= 4 ? "ok" : "no") }, "Skor " + q.poin + " dari 5")
     : $("span", { class: "verdict " + (q.poin === 5 ? "ok" : "no") }, q.poin === 5 ? "Benar +5" : "Salah");
-  const flag = $("button", { class: "btn ghost small" + (q.ditandai_salah ? " danger" : "") }, q.ditandai_salah ? "Ditandai kunci salah · batalkan" : "Tandai kunci salah");
+  const flag = $("button", { class: "btn ghost small" + (q.ditandai_salah ? " danger" : "") }, q.ditandai_salah ? "Sudah dilaporkan · batalkan" : "Laporkan soal bermasalah");
   flag.addEventListener("click", async () => {
     try { await api("tandai", {}, { soal_id: q.soal_id, nilai: !q.ditandai_salah }); q.ditandai_salah = !q.ditandai_salah;
-      flag.className = "btn ghost small" + (q.ditandai_salah ? " danger" : ""); flag.textContent = q.ditandai_salah ? "Ditandai kunci salah · batalkan" : "Tandai kunci salah"; }
+      flag.className = "btn ghost small" + (q.ditandai_salah ? " danger" : ""); flag.textContent = q.ditandai_salah ? "Sudah dilaporkan · batalkan" : "Laporkan soal bermasalah"; }
     catch (e) { modal("Gagal menyimpan", e.message, [["OK", "primary"]]); }
   });
   const src = q.sumber.replace(/^SK_/, "Sebelah Kampus ").replace(/^(TIU|TWK|TKP)__(X_)?/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
@@ -343,6 +348,7 @@ function reviewCard(q) {
       $("div", { class: "row" }, $("span", { class: "qno" }, "Soal " + q.no), $("span", { class: "pill " + q.kategori }, q.kategori), verdict, q.ragu ? $("span", { class: "pill" }, "ragu-ragu") : null),
       flag),
     $("div", { class: "stem", text: q.teks }),
+    figure(q),
     $("div", { style: "display:grid;gap:4px" }, ...q.opsi.map((o, pos) => {
       const isKey = q.kategori === "TKP" ? q.skor_opsi[pos] === 5 : pos === q.kunci;
       const mine = q.jawab === pos;

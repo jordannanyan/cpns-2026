@@ -7,3 +7,6 @@
 ~$*
 Thumbs.db
 desktop.ini
+
+# Backup database lokal (berisi riwayat pribadi)
+tryout-cpns/backup/

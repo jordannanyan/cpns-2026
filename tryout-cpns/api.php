@@ -69,7 +69,7 @@ function ringkasSesi(array $s): array {
 /** Soal yang pernah dikerjakan di sesi yang sudah selesai, per kategori. */
 function poolPernah(): array {
     $rows = db()->query("SELECT DISTINCT s.id, s.kategori FROM sesi_soal ss JOIN sesi x ON x.id = ss.sesi_id JOIN soal s ON s.id = ss.soal_id
-                         WHERE x.selesai IS NOT NULL AND s.ditandai_salah = 0")->fetchAll();
+                         WHERE x.selesai IS NOT NULL AND s.ditandai_salah = 0 AND s.aktif = 1")->fetchAll();
     $pool = ['TWK' => [], 'TIU' => [], 'TKP' => []];
     foreach ($rows as $r) $pool[$r['kategori']][] = (int)$r['id'];
     return $pool;
@@ -121,7 +121,7 @@ case 'beranda': {
     foreach ($paket as &$p) foreach (['id', 'dikerjakan', 'terbaik', 'terakhir', 'sesi_terakhir'] as $k) $p[$k] = $p[$k] === null ? null : (int)$p[$k];
     unset($p);
     $pool = poolPernah();
-    $semua = $pdo->query("SELECT kategori, COUNT(*) FROM soal WHERE ditandai_salah = 0 GROUP BY kategori")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $semua = $pdo->query("SELECT kategori, COUNT(*) FROM soal WHERE ditandai_salah = 0 AND aktif = 1 GROUP BY kategori")->fetchAll(PDO::FETCH_KEY_PAIR);
     $riwayat = array_map('ringkasSesi', $pdo->query('SELECT * FROM sesi WHERE selesai IS NOT NULL ORDER BY id DESC LIMIT 100')->fetchAll());
     $aktif = $pdo->query('SELECT * FROM sesi WHERE selesai IS NULL ORDER BY id DESC LIMIT 1')->fetch();
     out([
@@ -152,7 +152,7 @@ case 'mulai': {
                 shuffle($c);
                 $ids = array_merge($ids, array_slice($c, 0, $cfg['jumlah']));
             } else {
-                $ids = array_merge($ids, array_map('intval', $pdo->query("SELECT id FROM soal WHERE kategori = '$cat' AND ditandai_salah = 0 ORDER BY RAND() LIMIT {$cfg['jumlah']}")->fetchAll(PDO::FETCH_COLUMN)));
+                $ids = array_merge($ids, array_map('intval', $pdo->query("SELECT id FROM soal WHERE kategori = '$cat' AND ditandai_salah = 0 AND aktif = 1 ORDER BY RAND() LIMIT {$cfg['jumlah']}")->fetchAll(PDO::FETCH_COLUMN)));
             }
         }
         out(['sesi_id' => buatSesi('acak', null, $ids)]);
@@ -166,14 +166,14 @@ case 'sesi': {
     if (!$sesi) fail('Sesi tidak ditemukan.', 404);
     if (!$sesi['selesai'] && time() > strtotime($sesi['batas']) + GRACE_DETIK) $sesi = tutupSesi($id, true);
     if ($sesi['selesai']) out(['selesai' => true, 'id' => $id]);
-    $rows = $pdo->query("SELECT ss.urutan, ss.urutan_opsi, ss.jawaban, ss.ragu, s.kategori, s.teks, s.opsi_a, s.opsi_b, s.opsi_c, s.opsi_d, s.opsi_e
+    $rows = $pdo->query("SELECT ss.urutan, ss.urutan_opsi, ss.jawaban, ss.ragu, s.kategori, s.teks, s.gambar, s.opsi_a, s.opsi_b, s.opsi_c, s.opsi_d, s.opsi_e
                          FROM sesi_soal ss JOIN soal s ON s.id = ss.soal_id WHERE ss.sesi_id = $id ORDER BY ss.urutan")->fetchAll();
     $soal = [];
     foreach ($rows as $r) {
         $o = opsi($r);
         $ord = array_map('intval', str_split($r['urutan_opsi']));
         $soal[] = [
-            'no' => (int)$r['urutan'], 'kategori' => $r['kategori'], 'teks' => $r['teks'],
+            'no' => (int)$r['urutan'], 'kategori' => $r['kategori'], 'teks' => $r['teks'], 'gambar' => $r['gambar'],
             'opsi' => array_map(fn($i) => $o[$i], $ord),
             // jawaban dikirim sebagai posisi tampilan (0..4), bukan indeks asli
             'jawab' => $r['jawaban'] === null ? null : array_search((int)$r['jawaban'], $ord, true),
@@ -236,7 +236,7 @@ case 'hasil': {
         if ($j === null) $kosong[$r['kategori']]++;
         elseif ($p === 5) $benar[$r['kategori']]++;
         $soal[] = [
-            'no' => (int)$r['urutan'], 'soal_id' => (int)$r['id'], 'kategori' => $r['kategori'], 'teks' => $r['teks'],
+            'no' => (int)$r['urutan'], 'soal_id' => (int)$r['id'], 'kategori' => $r['kategori'], 'teks' => $r['teks'], 'gambar' => $r['gambar'],
             'opsi' => array_map(fn($i) => $o[$i], $ord),
             'jawab' => $j === null ? null : array_search($j, $ord, true),
             'kunci' => $r['kategori'] === 'TKP' ? null : array_search((int)$r['kunci'], $ord, true),
