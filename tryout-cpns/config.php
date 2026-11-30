@@ -1,11 +1,15 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-// Koneksi MySQL XAMPP lokal. Ubah di sini kalau user/password MySQL Anda berbeda.
-const DB_HOST = '127.0.0.1';
-const DB_PORT = 3306;
-const DB_NAME = 'tryout_skd_2026';
-const DB_USER = 'root';
-const DB_PASS = '';
+// Koneksi MySQL/MariaDB. Bawaan: XAMPP (root tanpa password). Laptop dengan setelan lain cukup membuat
+// config.local.php (salin dari config.local.example.php); file itu tidak ikut di-commit, jadi aman saat git pull.
+$__lokal = is_file(__DIR__ . '/config.local.php') ? require __DIR__ . '/config.local.php' : [];
+if (!is_array($__lokal)) $__lokal = [];
+define('DB_HOST', $__lokal['host'] ?? '127.0.0.1');
+define('DB_PORT', (int)($__lokal['port'] ?? 3306));
+define('DB_NAME', $__lokal['database'] ?? 'tryout_skd_2026');
+define('DB_USER', $__lokal['user'] ?? 'root');
+define('DB_PASS', $__lokal['password'] ?? '');
+unset($__lokal);
 
 // Aturan SKD (formasi umum). Ambang batas mengikuti ketentuan SKD 2024; sesuaikan bila pengumuman 2026 berbeda.
 const SKD = [

@@ -1,0 +1,8 @@
+# Pengaman untuk Apache (dipakai bila aplikasi dijalankan lewat Apache, bukan server bawaan PHP).
+# Butuh "AllowOverride All" pada <Directory> folder ini.
+Options -Indexes
+DirectoryIndex index.html
+
+<FilesMatch "^(\.ht.*|config(\.local)?(\.example)?\.php|install\.php|router\.php|jalankan-tryout\.bat|README\.md)$">
+    Require all denied
+</FilesMatch>

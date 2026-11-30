@@ -104,14 +104,21 @@ SQL);
 /** Tambahkan kolom/tabel baru pada database versi lama. */
 function migrate(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS meta (kunci VARCHAR(40) PRIMARY KEY, nilai VARCHAR(200) NOT NULL) ENGINE=InnoDB");
-    $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS aktif TINYINT(1) NOT NULL DEFAULT 1 AFTER soal_2026");
-    $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS alasan_nonaktif VARCHAR(200) NULL AFTER aktif");
-    $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS gambar VARCHAR(80) NULL COMMENT 'nama file di assets/soal/'");
-    $pdo->exec("ALTER TABLE soal ADD COLUMN IF NOT EXISTS figural TINYINT(1) NOT NULL DEFAULT 0");
+    // "ADD COLUMN IF NOT EXISTS" hanya ada di MariaDB; dicek lewat information_schema agar jalan juga di MySQL 8
+    addColumn($pdo, 'soal', 'aktif', "TINYINT(1) NOT NULL DEFAULT 1 AFTER soal_2026");
+    addColumn($pdo, 'soal', 'alasan_nonaktif', "VARCHAR(200) NULL AFTER aktif");
+    addColumn($pdo, 'soal', 'gambar', "VARCHAR(80) NULL COMMENT 'nama file di assets/soal/'");
+    addColumn($pdo, 'soal', 'figural', "TINYINT(1) NOT NULL DEFAULT 0");
     // tryout SKB: kategori soal, jenis sesi, dan kolom jumlah benar SKB
     $pdo->exec("ALTER TABLE soal MODIFY kategori ENUM('TWK','TIU','TKP','SKB') NOT NULL");
     $pdo->exec("ALTER TABLE sesi MODIFY jenis ENUM('paket','acak','skb') NOT NULL");
-    $pdo->exec("ALTER TABLE sesi ADD COLUMN IF NOT EXISTS skor_skb SMALLINT NULL COMMENT 'jumlah benar (SKB)' AFTER skor_tkp");
+    addColumn($pdo, 'sesi', 'skor_skb', "SMALLINT NULL COMMENT 'jumlah benar (SKB)' AFTER skor_tkp");
+}
+
+function addColumn(PDO $pdo, string $table, string $column, string $definition): void {
+    $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $st->execute([$table, $column]);
+    if (!(int)$st->fetchColumn()) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
 }
 
 /** Masukkan/perbarui soal. ID tidak pernah berubah, jadi riwayat sesi tetap merujuk soal yang sama. */

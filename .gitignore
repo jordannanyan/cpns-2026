@@ -10,3 +10,6 @@ desktop.ini
 
 # Backup database lokal (berisi riwayat pribadi)
 tryout-cpns/backup/
+
+# Setelan database per laptop (bisa berisi password MySQL)
+tryout-cpns/config.local.php
